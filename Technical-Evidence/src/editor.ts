@@ -58,7 +58,13 @@ export function evidenceEditorExtension(open: OpenEvidence) {
             if (!syntax.parent) break;
             syntax = syntax.parent;
           }
-          if (!excluded) builder.add(match.from, match.to, Decoration.replace({ widget: new EvidenceWidget(match.label, match.href, source, open) }));
+          if (!excluded) {
+            builder.add(match.from, match.to, Decoration.replace({
+              widget: new EvidenceWidget(match.label, match.href, source, open),
+              // Obsidian places its external-link icon at the closing parenthesis's end.
+              inclusiveEnd: true
+            }));
+          }
         }
       }
       return builder.finish();

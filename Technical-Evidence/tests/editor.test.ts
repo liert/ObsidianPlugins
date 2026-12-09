@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { markdown } from "@codemirror/lang-markdown";
-import { EditorSelection, EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
+import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { editorInfoField, editorLivePreviewField } from "obsidian";
 import { evidenceEditorExtension } from "../src/editor";
@@ -9,13 +9,13 @@ import { evidenceEditorExtension } from "../src/editor";
 const views: EditorView[] = [];
 afterEach(() => { views.splice(0).forEach(view => view.destroy()); document.body.replaceChildren(); });
 
-function editor(doc: string, live = true) {
+function editor(doc: string, live = true, nativeDecorations: Extension = []) {
   const open = vi.fn();
   const container = document.body.appendChild(document.createElement("div"));
   const view = new EditorView({ parent: container, state: EditorState.create({
     doc,
     selection: { anchor: doc.length },
-    extensions: [markdown(), editorInfoField, editorLivePreviewField.init(() => live), evidenceEditorExtension(open)]
+    extensions: [markdown(), editorInfoField, editorLivePreviewField.init(() => live), nativeDecorations, evidenceEditorExtension(open)]
   }) });
   views.push(view);
   return { view, open, container };
@@ -59,6 +59,25 @@ describe("live preview interaction", () => {
     expect(container.querySelector(".te-trigger")).toBeNull();
     view.dispatch({ selection: EditorSelection.cursor(view.state.doc.length) });
     expect(container.querySelector(".te-trigger")).not.toBeNull();
+  });
+  it("covers Obsidian's trailing icon for an evidence link while keeping web link icons", () => {
+    const evidence = "[前后比（F/B）](evidence:名词解释.md#前后比)";
+    const web = "[Website](https://example.com)";
+    const doc = `- **${evidence}**：${web}\n\nMore.`;
+    class ExternalLinkIcon extends WidgetType {
+      toDOM(): HTMLElement {
+        const icon = document.createElement("span");
+        icon.className = "external-link";
+        return icon;
+      }
+    }
+    const icon = Decoration.widget({ widget: new ExternalLinkIcon() });
+    const positions = [evidence, web].map(link => doc.indexOf(link) + link.length);
+    const nativeDecorations = EditorView.decorations.of(Decoration.set(positions.map(position => icon.range(position))));
+    const { container } = editor(doc, true, nativeDecorations);
+    expect(container.querySelector(".te-trigger")?.textContent).toBe("前后比（F/B）");
+    expect(container.querySelectorAll(".external-link")).toHaveLength(1);
+    expect(container.querySelector(".external-link")?.previousSibling?.textContent).toContain(web);
   });
   it("leaves source mode, inline code, fenced code and comments untouched", () => {
     expect(editor("[查看证据](evidence:#limit)\n\nMore.", false).container.querySelector(".te-trigger")).toBeNull();
