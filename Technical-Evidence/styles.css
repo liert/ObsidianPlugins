@@ -250,13 +250,8 @@ a.te-trigger.external-link {
   display: none;
 }
 
-.te-mode-label {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-}
-
-.te-retry-save-btn[hidden],
+.te-toolbar[hidden],
+.te-toolbar > button[hidden],
 .te-discard-btn[hidden] {
   display: none;
 }
@@ -344,15 +339,6 @@ a.te-trigger.external-link {
   background: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m, 8px);
-}
-
-.te-toolbar > .te-source {
-  min-width: 0;
-  flex: 1;
-  font-family: var(--font-monospace);
-  font-size: var(--font-smallest);
-  line-height: 1.4;
-  color: var(--text-muted);
 }
 
 .te-toolbar > button,

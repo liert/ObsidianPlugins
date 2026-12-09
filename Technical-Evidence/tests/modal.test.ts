@@ -82,6 +82,46 @@ function setup(mode: "source" | "preview" = "preview") {
 }
 
 describe("evidence panel browsing", () => {
+  it.each(["preview", "source"] as const)("opens directly on the content without normal metadata in %s mode", async mode => {
+    const { panel } = setup(mode);
+    panel.open();
+    await vi.waitFor(() => expect(panel.contentEl.querySelector(mode === "source" ? ".cm-content" : ".te-markdown")).not.toBeNull());
+    expect(panel.contentEl.querySelector<HTMLElement>(".te-toolbar")?.hidden).toBe(true);
+    expect(panel.contentEl.querySelector(".te-source, .te-mode-label")).toBeNull();
+    expect(panel.contentEl.querySelector(".te-edit-status")?.textContent).toBe("");
+  });
+
+  it.each(["## FSPL\n\n", "\r\n## FSPL ##\r\n\r\n", "FSPL\n----\n\n"])("shows the leading title only in the header and preserves its source on save: %j", async prefix => {
+    const { panel, load, save, workspace } = setup();
+    load.mockResolvedValue({ type: "markdown", path: "Evidence/Start.md", title: "FSPL", markdown: `${prefix}Original\n\n### Details\nMore` });
+    panel.open();
+    await vi.waitFor(() => expect(panel.contentEl.querySelector(".te-markdown")?.textContent).toBe("Original\n\n### Details\nMore"));
+    expect(panel.containerEl.querySelector(".te-floating-title")?.textContent).toBe("FSPL");
+    workspace.setMode("source");
+    expect(editorText(panel)).toBe("Original\n\n### Details\nMore");
+    const input = type(panel, "Updated\n\n### Details\nMore");
+    input.dispatchEvent(new Event("blur"));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith(expect.anything(), `${prefix}Updated\n\n### Details\nMore`));
+    workspace.setMode("preview");
+    await vi.waitFor(() => expect(panel.contentEl.querySelector(".te-markdown")?.textContent).toBe("Updated\n\n### Details\nMore"));
+  });
+
+  it("keeps a leading heading whose title differs from the panel title", async () => {
+    const { panel, load } = setup();
+    load.mockResolvedValue({ type: "markdown", path: "Evidence/Start.md", title: "FSPL", markdown: "## Formula\n\nContent" });
+    panel.open();
+    await vi.waitFor(() => expect(panel.contentEl.querySelector(".te-markdown")?.textContent).toBe("## Formula\n\nContent"));
+  });
+
+  it("separates new content from a hidden heading without a trailing newline", async () => {
+    const { panel, load, save } = setup("source");
+    load.mockResolvedValue({ type: "markdown", path: "Evidence/Start.md", title: "FSPL", markdown: "## FSPL" });
+    panel.open();
+    await vi.waitFor(() => expect(editorText(panel)).toBe(""));
+    type(panel, "New content").dispatchEvent(new Event("blur"));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith(expect.anything(), "## FSPL\n\nNew content"));
+  });
+
   it("navigates and goes back in the same floating panel with the correct source context", async () => {
     const { panel, load } = setup();
     panel.open();
@@ -174,13 +214,13 @@ describe("evidence mode synchronization and autosave", () => {
     type(panel, "Latest draft");
     await vi.advanceTimersByTimeAsync(499);
     expect(save).not.toHaveBeenCalled();
-    expect(panel.contentEl.textContent).toContain("等待自动保存");
+    expect(panel.contentEl.querySelector(".te-edit-status")?.textContent).toBe("");
     await vi.advanceTimersByTimeAsync(1);
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ path: "Evidence/Start.md" }), "Latest draft");
     expect(panel.contentEl.querySelector(".cm-content")).toBe(input);
     expect(EditorView.findFromDOM(input)?.state.doc.toString()).toBe("Latest draft");
-    expect(panel.contentEl.textContent).toContain("已保存");
+    expect(panel.contentEl.querySelector(".te-edit-status")?.textContent).toBe("");
     expect(panel.contentEl.querySelector(".te-save-btn")).toBeNull();
   });
 
@@ -246,7 +286,7 @@ describe("evidence mode synchronization and autosave", () => {
     expect(save).toHaveBeenCalledTimes(2);
     expect(save).toHaveBeenLastCalledWith(updated, "Second version");
     expect(EditorView.findFromDOM(input)?.state.doc.toString()).toBe("Second version");
-    expect(panel.contentEl.textContent).toContain("已保存");
+    expect(panel.contentEl.querySelector(".te-edit-status")?.textContent).toBe("");
   });
 
   it("flushes unsaved input before closing and cancels the pending timer", async () => {
@@ -280,9 +320,11 @@ describe("evidence mode synchronization and autosave", () => {
     let finish!: (content: EvidenceContent) => void;
     save.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     type(panel, "Changed");
-    const refresh = panel.contentEl.querySelector<HTMLButtonElement>(".te-refresh-btn")!;
-    refresh.click();
-    refresh.click();
+    const anchor = document.createElement("a");
+    anchor.href = "evidence:Related.md#Detail";
+    panel.contentEl.querySelector(".te-live-editor-host")!.appendChild(anchor);
+    anchor.click();
+    anchor.click();
     finish({ type: "markdown", path: "Evidence/Start.md", title: "Saved", markdown: "Changed" });
     await vi.advanceTimersByTimeAsync(0);
     expect(load).toHaveBeenCalledTimes(2);
@@ -323,6 +365,8 @@ describe("evidence mode synchronization and autosave", () => {
     type(panel, "Keep this draft");
     await vi.advanceTimersByTimeAsync(500);
     expect(panel.contentEl.textContent).toContain("自动保存失败：Disk full");
+    expect(panel.contentEl.querySelector<HTMLElement>(".te-toolbar")?.hidden).toBe(false);
+    expect(panel.contentEl.querySelector<HTMLButtonElement>(".te-refresh-btn")?.hidden).toBe(false);
     expect(editorText(panel)).toBe("Keep this draft");
     panel.close();
     await vi.advanceTimersByTimeAsync(0);
@@ -331,7 +375,8 @@ describe("evidence mode synchronization and autosave", () => {
     save.mockResolvedValueOnce({ type: "markdown", path: "Evidence/Start.md", title: "Saved", markdown: "Keep this draft" });
     panel.contentEl.querySelector<HTMLButtonElement>(".te-retry-save-btn")!.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(panel.contentEl.textContent).toContain("已保存");
+    expect(panel.contentEl.querySelector(".te-edit-status")?.textContent).toBe("");
+    expect(panel.contentEl.querySelector<HTMLElement>(".te-toolbar")?.hidden).toBe(true);
     expect(panel.contentEl.textContent).not.toContain("Disk full");
     panel.close();
     expect(panel.containerEl.isConnected).toBe(false);
@@ -396,6 +441,7 @@ describe("evidence mode synchronization and autosave", () => {
     const { panel, load, save } = await editingPanel();
     save.mockRejectedValue(new Error("证据文件已在其他位置修改"));
     type(panel, "Unsaved edit");
+    await vi.advanceTimersByTimeAsync(500);
     panel.contentEl.querySelector<HTMLButtonElement>(".te-refresh-btn")!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(load).toHaveBeenCalledTimes(1);

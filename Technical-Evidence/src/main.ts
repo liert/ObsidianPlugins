@@ -98,7 +98,7 @@ class EvidenceSettingsTab extends PluginSettingTab {
         } catch { /* Keep the previous valid path while the user edits. */ }
       }));
     this.containerEl.createEl("p", {
-      text: "详细数据仅在点击时从当前仓库读取。证据弹窗跟随正文的预览/编辑状态，编辑后自动保存；在其他位置修改证据文件后可点击刷新。",
+      text: "详细数据仅在点击时从当前仓库读取。证据弹窗直接展示内容，跟随正文的预览/编辑状态，编辑后自动保存；在其他位置修改证据文件后可重新打开面板。",
       cls: "setting-item-description te-settings-note"
     });
   }

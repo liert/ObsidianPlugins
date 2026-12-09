@@ -12,6 +12,16 @@ import { readEditableRecord, type CallNode, type EvidenceRecord } from "./schema
 
 let graphNumber = 0;
 
+/** Keep the linked heading in the source while displaying it only in the panel header. */
+function markdownBody(markdown: string, title: string): { prefix: string; body: string } {
+  const heading = /^(?:[\t ]*\r?\n)* {0,3}#{1,6}[\t ]+([^\r\n]+)(?:\r?\n|$)(?:[\t ]*\r?\n)*/.exec(markdown);
+  const setext = /^(?:[\t ]*\r?\n)* {0,3}([^\r\n]+)\r?\n {0,3}(?:=+|-+)[\t ]*(?:\r?\n|$)(?:[\t ]*\r?\n)*/.exec(markdown);
+  const match = heading ?? setext;
+  const text = (heading ? heading[1]?.replace(/[\t ]+#+[\t ]*$/, "") : setext?.[1])?.trim();
+  const prefix = text === title.trim() ? match![0] : "";
+  return { prefix, body: markdown.slice(prefix.length) };
+}
+
 function svgElement<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
   const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
@@ -114,7 +124,7 @@ export class EvidenceModal extends FloatingPanel {
     } catch (error) {
       if (this.closed || generation !== this.generation) return;
       this.reset();
-      this.renderToolbar(this.result?.path);
+      this.renderToolbar();
       const errorBox = this.contentEl.createDiv("te-error-card");
       errorBox.createEl("p", { text: error instanceof Error ? error.message : "读取证据失败。", cls: "te-error", attr: { role: "alert" } });
       errorBox.createEl("p", { text: `${this.reference.path || "默认数据库"}${this.reference.fragment ? `#${this.reference.fragment}` : ""}`, cls: "te-source" });
@@ -146,7 +156,7 @@ export class EvidenceModal extends FloatingPanel {
       error => new Notice(error instanceof Error ? error.message : "无法打开证据链接。"));
   }
 
-  private renderToolbar(path?: string): void {
+  private renderToolbar(loaded = false): void {
     const toolbar = this.contentEl.createDiv("te-toolbar");
     if (this.history.length) {
       toolbar.createEl("button", { text: "← 返回", cls: "te-toolbar-btn te-back-btn", attr: { "aria-label": "返回上一条证据" } }).addEventListener("click", () => {
@@ -160,19 +170,20 @@ export class EvidenceModal extends FloatingPanel {
         });
       });
     }
-    toolbar.createEl("span", { text: (path ?? this.reference.path) || "默认数据库", cls: "te-source" });
-    if (path) {
-      toolbar.createEl("span", { text: this.editing ? "编辑 · 跟随正文" : "预览 · 跟随正文", cls: "te-mode-label" });
+    if (loaded) {
       const retry = toolbar.createEl("button", { text: "重试保存", cls: "te-toolbar-btn te-retry-save-btn" });
       retry.addEventListener("click", () => { void this.flushSave(); });
     }
-    toolbar.createEl("button", { text: "刷新", cls: "te-toolbar-btn te-refresh-btn", attr: { "aria-label": "重新读取证据文件" } }).addEventListener("click", () => {
+    const refresh = toolbar.createEl("button", { text: "刷新", cls: "te-toolbar-btn te-refresh-btn", attr: { "aria-label": "重新读取证据文件" } });
+    refresh.hidden = true;
+    refresh.addEventListener("click", () => {
       this.afterSaved(() => {
         this.restoreScrollTop = this.contentEl.scrollTop;
         void this.loadContent();
       });
     });
-    if (path) {
+    toolbar.hidden = !this.history.length;
+    if (loaded) {
       this.status = this.contentEl.createDiv({ cls: "te-edit-status", attr: { role: "status", "aria-live": "polite" } });
       this.discard = this.contentEl.createEl("button", { text: "放弃未保存的修改", cls: "te-discard-btn" });
       this.discard.hidden = true;
@@ -236,7 +247,11 @@ export class EvidenceModal extends FloatingPanel {
   }
 
   private updateSaveStatus(): void {
-    if (this.status) this.status.textContent = this.saving ? "正在自动保存…" : this.saveError || (this.dirty ? "等待自动保存…" : this.editing ? "已保存" : "");
+    if (this.status) this.status.textContent = this.saveError;
+    const toolbar = this.contentEl.querySelector<HTMLElement>(".te-toolbar");
+    if (toolbar) toolbar.hidden = !this.history.length && !this.saveError;
+    const refresh = this.contentEl.querySelector<HTMLButtonElement>(".te-refresh-btn");
+    if (refresh) refresh.hidden = !this.saveError;
     const retry = this.contentEl.querySelector<HTMLButtonElement>(".te-retry-save-btn");
     if (retry) {
       retry.hidden = !this.saveError;
@@ -310,9 +325,11 @@ export class EvidenceModal extends FloatingPanel {
       const text = result.type === "record" ? JSON.stringify(result.record, null, 2) : result.markdown;
       this.draft = { text, initial: text };
     }
-    this.renderToolbar(result.path);
+    this.renderToolbar(true);
     if (this.editing && result.type === "markdown") {
-      this.liveEditor(this.contentEl, this.draft!.text, "证据实时预览编辑器", this.renderer, text => this.changeDraft(text));
+      const { prefix, body } = markdownBody(this.draft!.text, result.title);
+      const separator = prefix && !prefix.endsWith("\n") ? "\n\n" : "";
+      this.liveEditor(this.contentEl, body, "证据实时预览编辑器", this.renderer, text => this.changeDraft(prefix + separator + text));
       return;
     }
     if (this.draft) {
@@ -326,7 +343,7 @@ export class EvidenceModal extends FloatingPanel {
     }
     if (result.type === "markdown") {
       const body = this.contentEl.createDiv({ cls: "te-markdown markdown-rendered" });
-      await this.markdown(result.markdown, body);
+      await this.markdown(markdownBody(result.markdown, result.title).body, body);
       return;
     }
     const { record } = result;
