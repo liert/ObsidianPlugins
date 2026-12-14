@@ -1,0 +1,9 @@
+{
+  "id": "work-ledger",
+  "name": "Work Ledger",
+  "version": "0.2.3",
+  "minAppVersion": "1.8.0",
+  "description": "View monthly work records and export reports with links to their sources.",
+  "author": "Work Ledger contributors",
+  "isDesktopOnly": false
+}
