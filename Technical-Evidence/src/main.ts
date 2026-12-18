@@ -2,6 +2,7 @@ import { App, MarkdownRenderChild, Notice, Plugin, PluginSettingTab, Setting } f
 import { evidenceEditorExtension } from "./editor";
 import { EvidenceModal } from "./modal";
 import { parseReference, vaultPath } from "./reference";
+import { EvidenceLinkUpdater } from "./rename";
 import { EvidenceRepository } from "./repository";
 
 interface EvidenceSettings { defaultDatabase: string }
@@ -27,12 +28,20 @@ class EvidenceLinks extends MarkdownRenderChild {
 export default class TechnicalEvidencePlugin extends Plugin {
   settings: EvidenceSettings = DEFAULT_SETTINGS;
   private repository!: EvidenceRepository;
+  private linkUpdater!: EvidenceLinkUpdater;
   private modals = new Set<EvidenceModal>();
 
   async onload(): Promise<void> {
     const saved = await this.loadData();
     this.settings = { defaultDatabase: typeof saved?.defaultDatabase === "string" ? saved.defaultDatabase : DEFAULT_SETTINGS.defaultDatabase };
     this.repository = new EvidenceRepository(this.app, () => this.settings.defaultDatabase);
+    this.linkUpdater = new EvidenceLinkUpdater(this.app, () => this.settings.defaultDatabase, async nextPath => {
+      this.settings.defaultDatabase = nextPath;
+      await this.saveSettings();
+    });
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+      this.linkUpdater.handleRename(file, oldPath);
+    }));
     const open = (href: string, source: string): void => this.openEvidence(href, source);
     this.registerMarkdownPostProcessor((element, context) => {
       const anchors = Array.from(element.querySelectorAll<HTMLAnchorElement>("a[href]")).filter(anchor => /^(evidence|callchain):/i.test(anchor.getAttribute("href") ?? ""));
@@ -61,6 +70,7 @@ export default class TechnicalEvidencePlugin extends Plugin {
   }
 
   onunload(): void {
+    this.linkUpdater?.dispose();
     for (const modal of this.modals) modal.close(true);
     this.modals.clear();
   }

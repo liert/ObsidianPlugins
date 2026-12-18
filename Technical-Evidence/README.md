@@ -89,7 +89,7 @@ JSON 证据在原有卡片与调用链布局中编辑标题、摘要、段落内
 
 Markdown 使用 Obsidian 原生渲染器，可包含表格、图片、公式、callout 和 Mermaid；相对资源链接以证据文件所在目录为基准。Markdown 标题和块由 Obsidian 索引定位，新建文件后可能需稍候再打开。标题引用包含该标题下的子标题内容，块引用显示指定块。
 
-这是插件自定义的链接协议。正文笔记之间的普通关联仍可使用 Obsidian 的 `[[双向链接]]`。关闭插件后，这些证据链接将保留为文本链接，不再弹窗。Obsidian 不会自动维护自定义协议内的文件路径，重命名或移动证据文件时应同步更新引用。
+这是插件自定义的链接协议。正文笔记之间的普通关联仍可使用 Obsidian 的 `[[双向链接]]`。关闭插件后，这些证据链接将保留为文本链接，不再弹窗。插件启用期间，在 Obsidian 中重命名或移动 `.md` / `.json` 文件（或包含它们的文件夹）时，会自动更新其他 Markdown 笔记及 JSON 证据 Markdown 段落中对应的 `evidence:` / `callchain:` 引用；若重命名的是默认数据库文件，也会同步更新插件设置中的默认数据库路径。代码块、行内代码、HTML 注释和 frontmatter 中的示例链接不会被改动。
 
 ## JSON 结构
 
@@ -178,6 +178,6 @@ npm run build   # 生产构建
 npm run package # 生成安装文件夹和 ZIP
 ```
 
-模块分工：`reference.ts` 处理引用与仓库路径，`schema.ts` 校验 JSON，`repository.ts` 按需读写文件，`graph.ts` 布局调用关系，`floating-panel.ts` 管理浮动窗口与拖动，`modal.ts` 展示与编辑证据，`live-editor.ts` 嵌入原生实时预览编辑器，`editor.ts` 提供实时预览文字链接。
+模块分工：`reference.ts` 处理引用与仓库路径，`rename.ts` 在重命名或移动文件时自动更新引用，`schema.ts` 校验 JSON，`repository.ts` 按需读写文件，`graph.ts` 布局调用关系，`floating-panel.ts` 管理浮动窗口与拖动，`modal.ts` 展示与编辑证据，`live-editor.ts` 嵌入原生实时预览编辑器，`editor.ts` 提供实时预览文字链接。
 
 自动化验证覆盖引用、数据校验、调用图布局和代码内容的隔离。阅读视图、实时预览及不同主题下的实际表现仍需在 Obsidian 中试用。

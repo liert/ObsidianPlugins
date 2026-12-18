@@ -39,13 +39,30 @@ export class Component {
     this.register(() => target.removeEventListener(type, callback, options));
   }
 }
-export class TFile {
+export abstract class TAbstractFile {
+  vault = null as never;
+  name: string;
+  parent = null;
+  constructor(public path: string) {
+    this.name = path.split("/").pop() ?? path;
+  }
+}
+export class TFile extends TAbstractFile {
   extension: string;
   basename: string;
-  constructor(public path: string) {
-    this.extension = path.split(".").pop()!;
-    this.basename = path.split("/").pop()!.replace(/\.[^.]+$/, "");
+  constructor(path: string) {
+    super(path);
+    const filename = path.split("/").pop()!;
+    const dot = filename.lastIndexOf(".");
+    this.extension = dot > 0 ? filename.slice(dot + 1) : "";
+    this.basename = dot > 0 ? filename.slice(0, dot) : filename;
   }
+}
+export class TFolder extends TAbstractFile {
+  constructor(path: string, public children: TAbstractFile[] = []) {
+    super(path);
+  }
+  isRoot(): boolean { return this.path === "" || this.path === "/"; }
 }
 export const resolveSubpath = vi.fn();
 export function parseLinktext(text: string): { path: string; subpath: string } {
